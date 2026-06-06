@@ -75,6 +75,10 @@ impl Provider {
             || self.claude_base_url_contains("githubcopilot.com")
     }
 
+    pub fn is_wintoken_source(&self) -> bool {
+        self.meta.as_ref().and_then(|m| m.source.as_deref()) == Some("wintoken")
+    }
+
     pub fn uses_managed_account_auth(&self) -> bool {
         self.is_github_copilot()
             || self.is_codex_oauth()
@@ -386,6 +390,9 @@ pub struct CodexChatReasoningConfig {
 /// 供应商元数据
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProviderMeta {
+    /// Provider origin marker used by integrations such as WinToken.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// 自定义端点列表（按 URL 去重存储）
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub custom_endpoints: HashMap<String, crate::settings::CustomEndpoint>,

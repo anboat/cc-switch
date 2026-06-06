@@ -7,6 +7,7 @@ use crate::error::AppError;
 
 /// Store 中的键名
 const STORE_KEY_APP_CONFIG_DIR: &str = "app_config_dir_override";
+const DEV_APP_IDENTIFIER: &str = "com.ccswitch.desktop.dev";
 
 /// 缓存当前的 app_config_dir 覆盖路径，避免存储 AppHandle
 static APP_CONFIG_DIR_OVERRIDE: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
@@ -65,7 +66,15 @@ fn read_override_from_store(app: &tauri::AppHandle) -> Option<PathBuf> {
 
 /// 从 Store 刷新 app_config_dir 覆盖值并更新缓存
 pub fn refresh_app_config_dir_override(app: &tauri::AppHandle) -> Option<PathBuf> {
-    let value = read_override_from_store(app);
+    let value = read_override_from_store(app).or_else(|| {
+        if app.config().identifier == DEV_APP_IDENTIFIER {
+            let path = crate::config::get_home_dir().join(".cc-switch-dev");
+            log::info!("开发版默认使用独立 app_config_dir: {}", path.display());
+            Some(path)
+        } else {
+            None
+        }
+    });
     update_cached_override(value.clone());
     value
 }

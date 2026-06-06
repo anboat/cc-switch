@@ -61,6 +61,7 @@ import { AppSwitcher } from "@/components/AppSwitcher";
 import { ProviderList } from "@/components/providers/ProviderList";
 import { AddProviderDialog } from "@/components/providers/AddProviderDialog";
 import { EditProviderDialog } from "@/components/providers/EditProviderDialog";
+import { WinTokenImportDialog } from "@/components/wintoken/WinTokenImportDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SettingsPage } from "@/components/settings/SettingsPage";
 import { UpdateBadge } from "@/components/UpdateBadge";
@@ -171,6 +172,7 @@ function App() {
   const [currentView, setCurrentView] = useState<View>(getInitialView);
   const [settingsDefaultTab, setSettingsDefaultTab] = useState("general");
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isWinTokenOpen, setIsWinTokenOpen] = useState(false);
   const [isWindowMaximized, setIsWindowMaximized] = useState(false);
 
   useEffect(() => {
@@ -1510,13 +1512,26 @@ function App() {
                       </AnimatePresence>
                     </div>
 
-                    <Button
-                      onClick={() => setIsAddOpen(true)}
-                      size="icon"
-                      className={`ml-2 ${addActionButtonClass}`}
-                    >
-                      <Plus className="w-5 h-5" />
-                    </Button>
+                    <div className="ml-2 flex items-center gap-2">
+                      <Button
+                        onClick={() => setIsWinTokenOpen(true)}
+                        size="icon"
+                        variant="ghost"
+                        className="rounded-full w-8 h-8 text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"
+                        title={t("wintoken.title", {
+                          defaultValue: "WinToken 一键配置",
+                        })}
+                      >
+                        <KeyRound className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        onClick={() => setIsAddOpen(true)}
+                        size="icon"
+                        className={addActionButtonClass}
+                      >
+                        <Plus className="w-5 h-5" />
+                      </Button>
+                    </div>
                   </>
                 )}
               </div>
@@ -1537,6 +1552,14 @@ function App() {
         onOpenChange={setIsAddOpen}
         appId={activeApp}
         onSubmit={addProvider}
+      />
+
+      <WinTokenImportDialog
+        open={isWinTokenOpen}
+        onOpenChange={setIsWinTokenOpen}
+        appId={activeApp}
+        onAddProvider={addProvider}
+        onSwitchProvider={switchProvider}
       />
 
       <EditProviderDialog

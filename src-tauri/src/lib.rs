@@ -69,6 +69,10 @@ use tauri::RunEvent;
 use tauri::{Emitter, Manager};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
+const DEV_APP_IDENTIFIER: &str = "com.ccswitch.desktop.dev";
+const PRODUCTION_PROXY_PORT: u16 = 15721;
+const DEV_PROXY_PORT: u16 = 15722;
+
 #[cfg(target_os = "windows")]
 fn set_windows_app_user_model_id(app: &tauri::AppHandle) {
     let app_id = app.config().identifier.clone();
@@ -127,13 +131,47 @@ fn handle_deeplink_url(
     focus_main_window: bool,
     source: &str,
 ) -> bool {
-    if !url_str.starts_with("ccswitch://") {
+    if !url_str.starts_with("ccswitch://") && !url_str.starts_with("ccswitch-dev://") {
         return false;
     }
 
     let redacted_url = redact_url_for_log(url_str);
     log::info!("✓ Deep link URL detected from {source}: {redacted_url}");
     log::debug!("Deep link URL (raw) from {source}: {url_str}");
+
+    if let Ok(url) = url::Url::parse(url_str) {
+        if matches!(url.scheme(), "ccswitch" | "ccswitch-dev")
+            && url.host_str() == Some("wintoken-auth")
+        {
+            let payload = serde_json::json!({
+                "code": url.query_pairs().find(|(key, _)| key == "code").map(|(_, value)| value.to_string()),
+                "state": url.query_pairs().find(|(key, _)| key == "state").map(|(_, value)| value.to_string()),
+                "baseUrl": url.query_pairs().find(|(key, _)| key == "base_url").map(|(_, value)| value.to_string()),
+                "error": url.query_pairs().find(|(key, _)| key == "error").map(|(_, value)| value.to_string()),
+            });
+
+            if let Err(e) = app.emit("wintoken-auth-callback", payload) {
+                log::error!("✗ Failed to emit wintoken-auth-callback event: {e}");
+            } else {
+                log::info!("✓ Emitted wintoken-auth-callback event to frontend");
+            }
+
+            if focus_main_window {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                    #[cfg(target_os = "linux")]
+                    {
+                        linux_fix::nudge_main_window(window.clone());
+                    }
+                    log::info!("✓ Window shown and focused");
+                }
+            }
+
+            return true;
+        }
+    }
 
     match crate::deeplink::parse_deeplink_url(url_str) {
         Ok(request) => {
@@ -967,6 +1005,8 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 let state = app_handle.state::<AppState>();
 
+                ensure_dev_proxy_port(&app_handle, &state).await;
+
                 // 检查是否有 Live 备份（表示上次异常退出时可能处于接管状态）
                 let has_backups = match state.db.has_any_live_backup().await {
                     Ok(v) => v,
@@ -1228,6 +1268,7 @@ pub fn run() {
             commands::webdav_sync_download,
             commands::webdav_sync_save_settings,
             commands::webdav_sync_fetch_remote_info,
+            commands::wintoken_request,
             commands::s3_test_connection,
             commands::s3_sync_upload,
             commands::s3_sync_download,
@@ -1610,6 +1651,24 @@ pub async fn cleanup_before_exit(app_handle: &tauri::AppHandle) {
 // ============================================================
 // 启动时恢复代理状态
 // ============================================================
+
+async fn ensure_dev_proxy_port(app: &tauri::AppHandle, state: &store::AppState) {
+    if app.config().identifier != DEV_APP_IDENTIFIER {
+        return;
+    }
+
+    match state
+        .db
+        .reassign_default_proxy_port(PRODUCTION_PROXY_PORT, DEV_PROXY_PORT)
+        .await
+    {
+        Ok(changed) if changed > 0 => log::info!(
+            "开发版代理默认端口已从 {PRODUCTION_PROXY_PORT} 切换到 {DEV_PROXY_PORT}，更新 {changed} 行"
+        ),
+        Ok(_) => log::info!("开发版代理端口已独立，无需迁移默认端口"),
+        Err(e) => log::error!("开发版代理端口迁移失败: {e}"),
+    }
+}
 
 /// 启动时根据 proxy_config 表中的代理状态自动恢复代理服务
 ///

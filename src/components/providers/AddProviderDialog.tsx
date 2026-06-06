@@ -32,7 +32,7 @@ interface AddProviderDialogProps {
       suggestedDefaults?: OpenClawSuggestedDefaults;
       ensureClaudeDesktopOfficialSeed?: boolean;
     },
-  ) => Promise<void> | void;
+  ) => Promise<void | Provider> | void;
 }
 
 export function AddProviderDialog({

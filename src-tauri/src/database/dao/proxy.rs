@@ -120,6 +120,30 @@ impl Database {
         Ok(())
     }
 
+    /// 将仍使用旧默认端口的代理配置切到新默认端口。
+    ///
+    /// 只更新 `from_port` 命中的行，避免覆盖用户手动配置过的其它端口。
+    pub async fn reassign_default_proxy_port(
+        &self,
+        from_port: u16,
+        to_port: u16,
+    ) -> Result<usize, AppError> {
+        self.init_proxy_config_rows().await?;
+
+        let conn = lock_conn!(self.conn);
+        let changed = conn
+            .execute(
+                "UPDATE proxy_config SET
+                    listen_port = ?2,
+                    updated_at = datetime('now')
+                 WHERE listen_port = ?1",
+                rusqlite::params![from_port as i32, to_port as i32],
+            )
+            .map_err(|e| AppError::Database(e.to_string()))?;
+
+        Ok(changed)
+    }
+
     /// 获取默认成本倍率
     pub async fn get_default_cost_multiplier(&self, app_type: &str) -> Result<String, AppError> {
         let result = {

@@ -848,6 +848,13 @@ impl ProxyService {
                     if let Ok(Some(mut provider)) =
                         self.db.get_provider_by_id(&provider_id, "codex")
                     {
+                        if provider.is_wintoken_source() {
+                            log::info!(
+                                "跳过 WinToken Codex provider 的 Live Token 同步 (provider: {provider_id})"
+                            );
+                            return Ok(());
+                        }
+
                         if let Some(token) = live_config
                             .get("auth")
                             .and_then(|v| v.get("OPENAI_API_KEY"))
